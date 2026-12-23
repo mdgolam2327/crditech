@@ -1,23 +1,24 @@
 {
-  "name": "crditeach",
+  "name": "crditeach-root",
   "version": "1.0.0",
-  "description": "Crditeach - Peer Skill-Sharing & Knowledge Exchange Platform with User Authentication & Data Persistence",
-  "main": "server.js",
+  "private": true,
+  "main": "backend/server.js",
   "type": "module",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js",
-    "clean": "node reset-data.js"
-  },
-  "dependencies": {
-    "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.119.2",
-    "bcryptjs": "^3.0.3",
-    "cookie-parser": "^1.4.7",
-    "cors": "^2.8.5",
-    "dotenv": "^17.3.1",
-    "express": "^4.21.2",
-    "multer": "^2.5.0",
-    "nodemailer": "^10.6.0"
+    "start": "npm start --workspace backend",
+    "dev": "node --watch backend/server.js --dev",
+    "clean": "npm run clean --workspace backend",
+    "prestart": "npm run build",
+    "build": "npm run build --workspace frontend",
+    "test": "npm test --workspace frontend",
+    "typecheck": "npm run typecheck --workspace frontend",
+    "lint": "npm run lint --workspace frontend",
+    "test:e2e": "node frontend/tests/browser.mjs",
+    "format": "npm run format --workspace frontend",
+    "test:visual": "npm run build && node frontend/tests/visual.mjs original && node frontend/tests/visual.mjs react && node frontend/tests/compare.mjs"
   }
 }

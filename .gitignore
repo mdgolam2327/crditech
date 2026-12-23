@@ -51,3 +51,8 @@ uploads/
 *.db
 *.db-wal
 *.db-shm
+
+# Local recovery copies and browser comparison results
+.recovery/
+playwright-report/
+test-results/

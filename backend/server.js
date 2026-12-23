@@ -12,6 +12,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'node:url';
+import { createServer } from 'node:http';
 
 import { initDatabase } from './server/db.js';
 import {
@@ -72,10 +73,9 @@ import {
   handleGetPublicConfig
 } from './server/live.js';
 
-dotenv.config();
-
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -154,13 +154,13 @@ app.use((req, res, next) => {
 });
 
 // Ensure uploads directory exists
-const uploadDir = path.join(process.cwd(), 'uploads');
+const uploadDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
 
 // Serve uploaded videos publicly so the video player can stream them
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use('/uploads', express.static(uploadDir));
 
 // Configure Multer storage for video files with strict MIME & extension verification
 const ALLOWED_VIDEO_EXTS = new Set(['.mp4', '.webm', '.ogg', '.mov', '.mkv']);
@@ -375,14 +375,34 @@ app.put('/api/user/preferences', requireAuth, handleUpdateUserPreferences);
 app.put('/api/user/security/password', requireAuth, handleChangePassword);
 
 // 5. Serve Static Frontend Files
-app.use(express.static(path.resolve(__dirname, './')));
+const server = createServer(app);
+const frontendDir = path.resolve(__dirname, '../frontend');
+const dist = path.join(frontendDir, 'dist');
+if (process.argv.includes('--dev')) {
+  const { createServer: createViteServer } = await import('vite');
+  const vite = await createViteServer({
+    root: frontendDir,
+    envDir: false,
+    server: {
+      middlewareMode: true,
+      hmr: { server },
+      fs: { allow: [frontendDir, path.resolve(__dirname, '../node_modules')] }
+    }
+  });
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/api')) return next();
+    vite.middlewares(req, res, next);
+  });
+} else {
+  app.use(express.static(dist));
+}
 
 // Fallback to index.html for root or client navigation
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api')) {
     return res.status(404).json({ error: 'API route not found' });
   }
-  res.sendFile(path.resolve(__dirname, 'index.html'));
+  res.sendFile(path.join(dist, 'index.html'));
 });
 
 // 6. Global Error Handler
@@ -392,7 +412,7 @@ app.use((err, req, res, next) => {
 });
 
 // 7. Start Server
-app.listen(PORT, () => {
+server.listen(PORT, () => {
   console.log(`\n==================================================`);
   console.log(`🚀 Crditeach Web Platform running at: http://localhost:${PORT}`);
   console.log(`⚡ Zero Video Ads • Peer Knowledge Exchange • Persistent DB`);

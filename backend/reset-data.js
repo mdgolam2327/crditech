@@ -17,8 +17,8 @@ console.log('⚠️  CRDITEACH COMPLETE DATABASE RESET');
 console.log('================================================================\n');
 
 // 1. Create a safe backup before wiping
-const DB_PATH = path.resolve(process.cwd(), 'crditeach.db');
-const BACKUP_DIR = path.resolve(process.cwd(), 'backups');
+const DB_PATH = path.resolve(import.meta.dirname, 'crditeach.db');
+const BACKUP_DIR = path.resolve(import.meta.dirname, 'backups');
 if (fs.existsSync(DB_PATH)) {
   if (!fs.existsSync(BACKUP_DIR)) fs.mkdirSync(BACKUP_DIR, { recursive: true });
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -64,7 +64,7 @@ db.exec('VACUUM;');
 console.log(`\n✅ Local SQLite database wiped completely (${totalDeleted} total rows removed).`);
 
 // 3. Clear physical uploaded files
-const uploadDir = path.join(process.cwd(), 'uploads');
+const uploadDir = path.join(import.meta.dirname, 'uploads');
 if (fs.existsSync(uploadDir)) {
   let fileCount = 0;
   for (const item of fs.readdirSync(uploadDir)) {

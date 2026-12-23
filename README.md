@@ -52,33 +52,34 @@ Crditeach is a **community-driven learning platform** where students, developers
 
 ```
 Crditeach/
-├── index.html              # Single-page app shell
-├── server.js               # Express server & API gateway
-├── package.json
+├── package.json            # npm workspace and shared commands
+├── package-lock.json
 ├── .env                    # Environment variables (local only)
-├── .env.example            # Environment variable template
-├── crditeach.db            # SQLite database (auto-created)
-│
-├── CSS/
-│   └── style.css           # Global dark-theme stylesheet
-│
-├── js/
-│   ├── app.js              # App bootstrap, router & toast system
-│   ├── auth.js             # Client-side auth state management
-│   ├── state.js            # Global reactive state store
-│   └── components/
-│       ├── authModal.js    # Login / Register modal
-│       ├── marketplace.js  # Course marketplace view
-│       ├── classroom.js    # Ad-free video classroom view
-│       ├── teacherStudio.js# Course publishing studio
-│       ├── sponsorLounge.js# Sponsor rewards view
-│       ├── navbar.js       # Top navigation bar
-│       └── profileView.js  # User profile & wallet view
-│
-└── server/
-    ├── auth.js             # Auth controller (register, login, OTP, sessions)
-    ├── db.js               # SQLite schema & database initialization
-    └── userData.js         # User data & course persistence controller
+├── frontend/
+│   ├── index.html          # Single-page app shell
+│   ├── css/style.css       # Global dark-theme stylesheet
+│   └── js/
+│       ├── app.js          # App bootstrap, router & toast system
+│       ├── auth.js         # Client-side auth state management
+│       ├── liveStream.js   # Live streaming
+│       ├── state.js        # Global reactive state store
+│       └── components/     # Views, navigation, modals & video actions
+└── backend/
+    ├── package.json        # Server dependencies and scripts
+    ├── server.js           # Express server & API gateway
+    ├── server/
+    │   ├── auth.js         # Auth controller
+    │   ├── db.js           # SQLite schema & database initialization
+    │   ├── live.js         # Live events and signaling
+    │   ├── mailer.js       # Email delivery
+    │   ├── supabase.js     # Supabase integration
+    │   └── userData.js     # User data & course persistence controller
+    ├── scripts/migrate-to-supabase.js
+    ├── supabase/schema.sql
+    ├── reset-data.js
+    ├── crditeach.db        # SQLite database
+    ├── backups/
+    └── uploads/
 ```
 
 ---
@@ -97,12 +98,10 @@ Crditeach/
 git clone <your-repo-url>
 cd Crditeach
 
-# 2. Install dependencies
+# 2. Install workspace dependencies from the project root
 npm install
 
-# 3. Set up environment variables
-cp .env.example .env
-# Edit .env as needed
+# 3. Keep your .env file in the project root alongside package-lock.json
 ```
 
 ### Environment Variables
@@ -116,6 +115,8 @@ OTP_DEV_MODE=true
 
 ### Running the App
 
+Run either command from the project root. Express serves both the frontend and the API.
+
 ```bash
 # Production
 npm start
@@ -127,7 +128,7 @@ npm run dev
 Then open your browser at: **[http://localhost:3000](http://localhost:3000)**
 
 > [!NOTE]
-> The SQLite database (`crditeach.db`) is automatically created and initialized on first run. No separate database setup is needed.
+> The SQLite database (`backend/crditeach.db`) is automatically created and initialized on first run. No separate database setup is needed.
 
 ---
 

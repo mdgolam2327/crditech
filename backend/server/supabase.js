@@ -8,9 +8,10 @@
 import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
 import crypto from 'node:crypto';
+import path from 'node:path';
 import { db } from './db.js';
 
-dotenv.config();
+dotenv.config({ path: path.resolve(import.meta.dirname, '../../.env') });
 
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || '';

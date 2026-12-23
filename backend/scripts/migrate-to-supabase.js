@@ -22,10 +22,9 @@ import { DatabaseSync } from 'node:sqlite';
 import dotenv from 'dotenv';
 import { isSupabaseConfigured, supabaseAdmin } from '../server/supabase.js';
 
-dotenv.config();
-
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 const DB_PATH = path.resolve(__dirname, '../crditeach.db');
 const BACKUP_DIR = path.resolve(__dirname, '../backups');
 
@@ -94,8 +93,8 @@ async function runMigration() {
     console.log('   The application is running in Dual-Engine SQLite mode with 100% functionality.');
     console.log('   To execute live migration to Supabase:');
     console.log('   1. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to .env');
-    console.log('   2. Run `supabase/schema.sql` in your Supabase SQL Editor');
-    console.log('   3. Re-run `node scripts/migrate-to-supabase.js`\n');
+    console.log('   2. Run `backend/supabase/schema.sql` in your Supabase SQL Editor');
+    console.log('   3. From the project root, re-run `node backend/scripts/migrate-to-supabase.js`\n');
     console.log('✅ SQLite database and media files preserved without any deletions.');
     return;
   }
