@@ -1,5 +1,5 @@
-import {request} from '../services/http'
-import type {CourseDraft, User, SignUp} from '../types/domain'
+import { request } from '../services/http';
+import type { CourseDraft, User, SignUp } from '../types/domain';
 /**
  * CRDITEACH - FRONTEND AUTH & PERSISTENCE CLIENT
  * Connects client application to authentication & persistence REST endpoints
@@ -10,10 +10,10 @@ const LOCAL_STORAGE_USER_KEY = 'crditeach_active_user';
 const LOCAL_STORAGE_USERS_DB = 'crditeach_registered_users';
 
 class AuthManager {
- user:User|null
- token?:string
- listeners:((user:User|null)=>void)[]
- isLoaded:boolean
+  user: User | null;
+  token?: string;
+  listeners: ((user: User | null) => void)[];
+  isLoaded: boolean;
   constructor() {
     this.user = null;
     this.listeners = [];
@@ -21,23 +21,23 @@ class AuthManager {
   }
 
   // Subscribe to auth status changes
-  subscribe(fn:(user:User|null)=>void) {
+  subscribe(fn: (user: User | null) => void) {
     this.listeners.push(fn);
     return () => {
-      this.listeners = this.listeners.filter(l => l !== fn);
+      this.listeners = this.listeners.filter((l) => l !== fn);
     };
   }
 
   notify() {
-    this.listeners.forEach(fn => fn(this.user));
+    this.listeners.forEach((fn) => fn(this.user));
   }
 
-  isAuthenticated():this is this & {user:User} {
+  isAuthenticated(): this is this & { user: User } {
     return Boolean(this.user && (this.user.id || this.user.email));
   }
 
   getAuthHeaders() {
-    const headers:Record<string,string>={};
+    const headers: Record<string, string> = {};
     const token = localStorage.getItem('crditeach_token') || sessionStorage.getItem('crditeach_token');
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
@@ -50,7 +50,7 @@ class AuthManager {
     try {
       const res = await request('/api/auth/me', {
         headers: this.getAuthHeaders(),
-        credentials: 'include'
+        credentials: 'include',
       });
       if (res.ok) {
         const data = await res.json();
@@ -84,7 +84,7 @@ class AuthManager {
   }
 
   // 2. Register new account
-  async register({ fullName, email, phone, password, address = '' }:SignUp) {
+  async register({ fullName, email, phone, password, address = '' }: SignUp) {
     const trimmedName = (fullName || '').trim();
     const normEmail = (email || '').trim().toLowerCase();
     const normPhone = (phone || '').trim();
@@ -100,8 +100,8 @@ class AuthManager {
           email: normEmail,
           phone: normPhone,
           password,
-          address: cleanAddress
-        })
+          address: cleanAddress,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Registration failed.');
@@ -112,20 +112,28 @@ class AuthManager {
       return data;
     } catch (err) {
       // If server rejected with validation error (e.g., duplicate email/phone), rethrow
-      if (err instanceof Error && err.message && !err.message.includes('fetch') && !err.message.includes('NetworkError') && !err.message.includes('Failed')) {
+      if (
+        err instanceof Error &&
+        err.message &&
+        !err.message.includes('fetch') &&
+        !err.message.includes('NetworkError') &&
+        !err.message.includes('Failed')
+      ) {
         throw err;
       }
 
       // Local offline registration fallback
-      let users:(SignUp&{id:string})[] = [];
+      let users: (SignUp & { id: string })[] = [];
       try {
         users = JSON.parse(localStorage.getItem(LOCAL_STORAGE_USERS_DB) || '[]');
-      } catch (e) { users = []; }
+      } catch (e) {
+        users = [];
+      }
 
-      if (users.some(u => u.email === normEmail)) {
+      if (users.some((u) => u.email === normEmail)) {
         throw new Error('An account with this email already exists.');
       }
-      if (users.some(u => u.phone === normPhone)) {
+      if (users.some((u) => u.phone === normPhone)) {
         throw new Error('An account with this phone number already exists.');
       }
 
@@ -135,7 +143,7 @@ class AuthManager {
         email: normEmail,
         phone: normPhone,
         address: cleanAddress,
-        password: password
+        password: password,
       };
       users.push(newUser);
       localStorage.setItem(LOCAL_STORAGE_USERS_DB, JSON.stringify(users));
@@ -145,7 +153,7 @@ class AuthManager {
         fullName: newUser.fullName,
         email: newUser.email,
         phone: newUser.phone,
-        address: newUser.address
+        address: newUser.address,
       };
       localStorage.setItem(LOCAL_STORAGE_USER_KEY, JSON.stringify(this.user));
       this.notify();
@@ -154,7 +162,7 @@ class AuthManager {
   }
 
   // 3. Login with Email or Mobile Number + Password
-  async login({ identifier, password }:{identifier:string;password:string}) {
+  async login({ identifier, password }: { identifier: string; password: string }) {
     const cleanId = (identifier || '').trim();
     if (!cleanId) throw new Error('Please enter your email or mobile number.');
     if (!password) throw new Error('Please enter your password.');
@@ -164,7 +172,7 @@ class AuthManager {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ identifier: cleanId, password })
+        body: JSON.stringify({ identifier: cleanId, password }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Invalid credentials.');
@@ -175,19 +183,27 @@ class AuthManager {
       return data;
     } catch (err) {
       // If server responded with error message, rethrow it
-      if (err instanceof Error && err.message && !err.message.includes('fetch') && !err.message.includes('NetworkError') && !err.message.includes('Failed')) {
+      if (
+        err instanceof Error &&
+        err.message &&
+        !err.message.includes('fetch') &&
+        !err.message.includes('NetworkError') &&
+        !err.message.includes('Failed')
+      ) {
         throw err;
       }
 
       // Local offline login fallback
-      let users:(SignUp&{id:string})[] = [];
+      let users: (SignUp & { id: string })[] = [];
       try {
         users = JSON.parse(localStorage.getItem(LOCAL_STORAGE_USERS_DB) || '[]');
-      } catch (e) { users = []; }
+      } catch (e) {
+        users = [];
+      }
 
-      const matched = users.find(u =>
-        (u.email.toLowerCase() === cleanId.toLowerCase() || u.phone === cleanId) &&
-        u.password === password
+      const matched = users.find(
+        (u) =>
+          (u.email.toLowerCase() === cleanId.toLowerCase() || u.phone === cleanId) && u.password === password
       );
 
       if (!matched) {
@@ -199,7 +215,7 @@ class AuthManager {
         fullName: matched.fullName,
         email: matched.email,
         phone: matched.phone,
-        address: matched.address || ''
+        address: matched.address || '',
       };
       localStorage.setItem(LOCAL_STORAGE_USER_KEY, JSON.stringify(this.user));
       this.notify();
@@ -208,7 +224,7 @@ class AuthManager {
   }
 
   // 4. Update Address (User can only change address)
-  async updateAddress(newAddress:string) {
+  async updateAddress(newAddress: string) {
     if (!this.isAuthenticated()) throw new Error('User not authenticated.');
     let cleanAddress = (newAddress || '').trim();
 
@@ -217,7 +233,7 @@ class AuthManager {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ address: cleanAddress })
+        body: JSON.stringify({ address: cleanAddress }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -233,13 +249,15 @@ class AuthManager {
 
       // Update in offline users db
       try {
-        const users:(SignUp & {id:string})[] = JSON.parse(localStorage.getItem(LOCAL_STORAGE_USERS_DB) || '[]');
-        const idx = users.findIndex(u => u.id === this.user!.id || u.email === this.user!.email);
+        const users: (SignUp & { id: string })[] = JSON.parse(
+          localStorage.getItem(LOCAL_STORAGE_USERS_DB) || '[]'
+        );
+        const idx = users.findIndex((u) => u.id === this.user!.id || u.email === this.user!.email);
         if (idx !== -1) {
           users[idx].address = cleanAddress;
           localStorage.setItem(LOCAL_STORAGE_USERS_DB, JSON.stringify(users));
         }
-      } catch (e) { }
+      } catch (e) {}
 
       this.notify();
     }
@@ -253,9 +271,9 @@ class AuthManager {
       await request('/api/auth/logout', {
         method: 'POST',
         headers: this.getAuthHeaders(),
-        credentials: 'include'
+        credentials: 'include',
       });
-    } catch (e) { }
+    } catch (e) {}
 
     localStorage.removeItem(LOCAL_STORAGE_USER_KEY);
     localStorage.removeItem('crditeach_token');
@@ -269,31 +287,31 @@ class AuthManager {
     try {
       const res = await request('/api/user/data', {
         headers: this.getAuthHeaders(),
-        credentials: 'include'
+        credentials: 'include',
       });
       if (res.ok) {
         const data = await res.json();
         return data.success ? data.userData : null;
       }
-    } catch (e) { }
+    } catch (e) {}
     return null;
   }
 
-  async persistUserData(payload:object) {
+  async persistUserData(payload: object) {
     try {
       await request('/api/user/data', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...this.getAuthHeaders()
+          ...this.getAuthHeaders(),
         },
         credentials: 'include',
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
       });
-    } catch (e) { }
+    } catch (e) {}
   }
 
-  async persistCourse(coursePayload:CourseDraft) {
+  async persistCourse(coursePayload: CourseDraft) {
     return await publishCourseToServer(coursePayload);
   }
 } // <-- এখানে AuthManager ক্লাস শেষ হলো
@@ -305,12 +323,10 @@ export const auth = new AuthManager();
 // =========================================================
 export async function fetchAllCoursesFromServer(searchQuery = '') {
   try {
-    const url = searchQuery
-      ? `/api/courses?q=${encodeURIComponent(searchQuery)}`
-      : '/api/courses';
+    const url = searchQuery ? `/api/courses?q=${encodeURIComponent(searchQuery)}` : '/api/courses';
     const res = await request(url, {
       headers: auth.getAuthHeaders(),
-      credentials: 'include'
+      credentials: 'include',
     });
     const data = await res.json();
     return data.success ? data.courses : [];
@@ -320,16 +336,16 @@ export async function fetchAllCoursesFromServer(searchQuery = '') {
   }
 }
 
-export async function publishCourseToServer(coursePayload:CourseDraft) {
+export async function publishCourseToServer(coursePayload: CourseDraft) {
   try {
     const res = await request('/api/courses', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...auth.getAuthHeaders()
+        ...auth.getAuthHeaders(),
       },
       credentials: 'include',
-      body: JSON.stringify(coursePayload)
+      body: JSON.stringify(coursePayload),
     });
     return await res.json();
   } catch (err) {
@@ -338,15 +354,15 @@ export async function publishCourseToServer(coursePayload:CourseDraft) {
   }
 }
 
-export async function engageCourseOnServer(courseId:string, action:string) {
+export async function engageCourseOnServer(courseId: string, action: string) {
   try {
     const res = await request(`/api/courses/${courseId}/engage`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...auth.getAuthHeaders()
+        ...auth.getAuthHeaders(),
       },
-      body: JSON.stringify({ action }) // 'view' or 'support'
+      body: JSON.stringify({ action }), // 'view' or 'support'
     });
     return await res.json();
   } catch (err) {

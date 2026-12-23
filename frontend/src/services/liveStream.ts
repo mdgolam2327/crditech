@@ -1,5 +1,12 @@
-import {request} from '../services/http'
-import type {LiveUpdate, Signal, Course, ViewerCallbacks,ViewerOptions,HostOptions} from '../types/domain'
+import { request } from '../services/http';
+import type {
+  LiveUpdate,
+  Signal,
+  Course,
+  ViewerCallbacks,
+  ViewerOptions,
+  HostOptions,
+} from '../types/domain';
 /**
  * CRDITEACH - REALTIME LIVE STREAMING & WEBRTC PEER ENGINE
  * Handles:
@@ -12,10 +19,7 @@ import type {LiveUpdate, Signal, Course, ViewerCallbacks,ViewerOptions,HostOptio
 import { auth } from '../services/auth';
 import { state } from '../store/state';
 
-const ICE_SERVERS = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' }
-];
+const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
 
 // Unique per-tab client ID so Host and Viewer tabs on the same browser never collide
 function getLiveClientId() {
@@ -29,26 +33,52 @@ function getLiveClientId() {
 
 export const LIVE_CLIENT_ID = getLiveClientId();
 
-let eventSource:EventSource|null = null;
-let sseReconnectTimer:ReturnType<typeof setTimeout>|null = null;
-let supabaseRealtimeClient:RealtimeClient|null = null;
-let supabaseRealtimeChannel:RealtimeChannel|null = null;
+let eventSource: EventSource | null = null;
+let sseReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let supabaseRealtimeClient: RealtimeClient | null = null;
+let supabaseRealtimeChannel: RealtimeChannel | null = null;
 
 // Active Host State
-type RealtimeRow={id:string;live_status:string;is_live:boolean;stream_id:string;video_url:string}
-interface RealtimeChannel{on:(event:string,filter:object,callback:(data:{new:RealtimeRow})=>void)=>RealtimeChannel; subscribe:()=>RealtimeChannel; unsubscribe:()=>void}
-interface RealtimeClient{channel:(name:string)=>RealtimeChannel}
-interface Session{courseId:string|null;streamId:string|null}
-const hostSession:Session & {liveStatus:string;peers:Map<string,RTCPeerConnection>;pendingCandidates:Map<string,RTCIceCandidateInit[]>} = {
+type RealtimeRow = {
+  id: string;
+  live_status: string;
+  is_live: boolean;
+  stream_id: string;
+  video_url: string;
+};
+interface RealtimeChannel {
+  on: (event: string, filter: object, callback: (data: { new: RealtimeRow }) => void) => RealtimeChannel;
+  subscribe: () => RealtimeChannel;
+  unsubscribe: () => void;
+}
+interface RealtimeClient {
+  channel: (name: string) => RealtimeChannel;
+}
+interface Session {
+  courseId: string | null;
+  streamId: string | null;
+}
+const hostSession: Session & {
+  liveStatus: string;
+  peers: Map<string, RTCPeerConnection>;
+  pendingCandidates: Map<string, RTCIceCandidateInit[]>;
+} = {
   courseId: null,
   streamId: null,
   liveStatus: 'ENDED', // 'LIVE' | 'PAUSED' | 'ENDED'
   peers: new Map(), // viewerId -> RTCPeerConnection
-  pendingCandidates: new Map() // viewerId -> RTCIceCandidateInit[]
+  pendingCandidates: new Map(), // viewerId -> RTCIceCandidateInit[]
 };
 
 // Active Viewer State
-const viewerSession:Session & {hostClientId:string|null;pc:RTCPeerConnection|null;remoteStream:MediaStream|null;pendingCandidates:RTCIceCandidateInit[];connectTimeout:ReturnType<typeof setTimeout>|null;callbacks:ViewerCallbacks|null} = {
+const viewerSession: Session & {
+  hostClientId: string | null;
+  pc: RTCPeerConnection | null;
+  remoteStream: MediaStream | null;
+  pendingCandidates: RTCIceCandidateInit[];
+  connectTimeout: ReturnType<typeof setTimeout> | null;
+  callbacks: ViewerCallbacks | null;
+} = {
   courseId: null,
   streamId: null,
   hostClientId: null,
@@ -56,7 +86,7 @@ const viewerSession:Session & {hostClientId:string|null;pc:RTCPeerConnection|nul
   remoteStream: null,
   pendingCandidates: [],
   connectTimeout: null,
-  callbacks: null
+  callbacks: null,
 };
 
 export function getHostLiveSession() {
@@ -67,10 +97,10 @@ export function isHostActivelyLive() {
   return Boolean(hostSession.courseId && hostSession.liveStatus === 'LIVE');
 }
 
-async function postSignal(body:Record<string,unknown>) {
+async function postSignal(body: Record<string, unknown>) {
   const headers = {
     'Content-Type': 'application/json',
-    ...auth.getAuthHeaders()
+    ...auth.getAuthHeaders(),
   };
   const res = await request('/api/live/signal', {
     method: 'POST',
@@ -78,15 +108,15 @@ async function postSignal(body:Record<string,unknown>) {
     headers,
     body: JSON.stringify({
       fromClientId: LIVE_CLIENT_ID,
-      ...body
-    })
+      ...body,
+    }),
   });
   return await res.json();
 }
 
-function upsertCourseInState(courseObj:Course) {
+function upsertCourseInState(courseObj: Course) {
   if (!courseObj || !courseObj.id) return;
-  const idx = state.courses.findIndex(c => String(c.id) === String(courseObj.id));
+  const idx = state.courses.findIndex((c) => String(c.id) === String(courseObj.id));
   if (idx !== -1) {
     state.courses[idx] = { ...state.courses[idx], ...courseObj };
   } else {
@@ -95,13 +125,13 @@ function upsertCourseInState(courseObj:Course) {
   state.saveState(false);
 }
 
-function handleIncomingLiveUpdate(payload:LiveUpdate) {
+function handleIncomingLiveUpdate(payload: LiveUpdate) {
   if (!payload) return;
 
   if (payload.course) {
     upsertCourseInState(payload.course);
   } else if (payload.courseId) {
-    const existing = state.courses.find(c => String(c.id) === String(payload.courseId));
+    const existing = state.courses.find((c) => String(c.id) === String(payload.courseId));
     if (existing) {
       if (typeof payload.isLive === 'boolean') existing.isLive = payload.isLive;
       if (payload.liveStatus) existing.liveStatus = payload.liveStatus;
@@ -129,7 +159,10 @@ function handleIncomingLiveUpdate(payload:LiveUpdate) {
   if (viewerSession.courseId && String(viewerSession.courseId) === String(payload.courseId)) {
     const status = payload.liveStatus || (payload.isLive ? 'LIVE' : 'ENDED');
     if (status === 'PAUSED') {
-      viewerSession.callbacks?.onStatusChange?.('paused', 'Host paused the live stream. Waiting for host to resume...');
+      viewerSession.callbacks?.onStatusChange?.(
+        'paused',
+        'Host paused the live stream. Waiting for host to resume...'
+      );
     } else if (status === 'ENDED') {
       disconnectViewerFromStream();
       viewerSession.callbacks?.onStatusChange?.('ended', 'This live stream has ended.');
@@ -143,11 +176,15 @@ function handleIncomingLiveUpdate(payload:LiveUpdate) {
   window.dispatchEvent(new CustomEvent('crditeach:live-update', { detail: payload }));
 }
 
-async function handleIncomingWebRtcSignal(msg:Signal) {
+async function handleIncomingWebRtcSignal(msg: Signal) {
   if (!msg || !msg.type) return;
 
   // 1. Host receives viewer join -> create offer
-  if (msg.type === 'viewer-join' && hostSession.courseId && String(msg.streamId) === String(hostSession.streamId)) {
+  if (
+    msg.type === 'viewer-join' &&
+    hostSession.courseId &&
+    String(msg.streamId) === String(hostSession.streamId)
+  ) {
     if (window.activeLocalLiveStream) {
       await createHostOfferForViewer(msg.fromClientId);
     }
@@ -155,10 +192,16 @@ async function handleIncomingWebRtcSignal(msg:Signal) {
   }
 
   // 2. Host receives viewer leave -> cleanup peer
-  if (msg.type === 'viewer-leave' && hostSession.courseId && String(msg.streamId) === String(hostSession.streamId)) {
+  if (
+    msg.type === 'viewer-leave' &&
+    hostSession.courseId &&
+    String(msg.streamId) === String(hostSession.streamId)
+  ) {
     const pc = hostSession.peers.get(msg.fromClientId);
     if (pc) {
-      try { pc.close(); } catch {}
+      try {
+        pc.close();
+      } catch {}
       hostSession.peers.delete(msg.fromClientId);
     }
     hostSession.pendingCandidates.delete(msg.fromClientId);
@@ -166,7 +209,11 @@ async function handleIncomingWebRtcSignal(msg:Signal) {
   }
 
   // 3. Host receives SDP answer from viewer
-  if (msg.type === 'answer' && hostSession.courseId && String(msg.streamId) === String(hostSession.streamId)) {
+  if (
+    msg.type === 'answer' &&
+    hostSession.courseId &&
+    String(msg.streamId) === String(hostSession.streamId)
+  ) {
     const pc = hostSession.peers.get(msg.fromClientId);
     if (pc && msg.payload?.sdp) {
       try {
@@ -186,7 +233,11 @@ async function handleIncomingWebRtcSignal(msg:Signal) {
   // 4. ICE candidate (either Host or Viewer)
   if (msg.type === 'ice-candidate' && msg.payload?.candidate) {
     // Check if intended for Host
-    if (hostSession.courseId && String(msg.streamId) === String(hostSession.streamId) && hostSession.peers.has(msg.fromClientId)) {
+    if (
+      hostSession.courseId &&
+      String(msg.streamId) === String(hostSession.streamId) &&
+      hostSession.peers.has(msg.fromClientId)
+    ) {
       const pc = hostSession.peers.get(msg.fromClientId);
       if (pc?.remoteDescription) {
         await pc.addIceCandidate(new RTCIceCandidate(msg.payload.candidate)).catch(() => {});
@@ -210,9 +261,16 @@ async function handleIncomingWebRtcSignal(msg:Signal) {
   }
 
   // 5. Viewer receives host-ready signal -> join immediately
-  if (msg.type === 'host-ready' && viewerSession.streamId && String(msg.streamId) === String(viewerSession.streamId)) {
+  if (
+    msg.type === 'host-ready' &&
+    viewerSession.streamId &&
+    String(msg.streamId) === String(viewerSession.streamId)
+  ) {
     if (msg.liveStatus === 'PAUSED') {
-      viewerSession.callbacks?.onStatusChange?.('paused', 'Host paused the live stream. Waiting to resume...');
+      viewerSession.callbacks?.onStatusChange?.(
+        'paused',
+        'Host paused the live stream. Waiting to resume...'
+      );
     } else {
       viewerSession.callbacks?.onStatusChange?.('connecting', 'Connecting to live broadcast...');
       await requestViewerOffer();
@@ -221,7 +279,11 @@ async function handleIncomingWebRtcSignal(msg:Signal) {
   }
 
   // 6. Viewer receives SDP offer from Host
-  if (msg.type === 'offer' && viewerSession.streamId && String(msg.streamId) === String(viewerSession.streamId)) {
+  if (
+    msg.type === 'offer' &&
+    viewerSession.streamId &&
+    String(msg.streamId) === String(viewerSession.streamId)
+  ) {
     await handleViewerReceiveOffer(msg.fromClientId, msg.payload?.sdp);
   }
 }
@@ -266,7 +328,7 @@ function connectSse() {
           streamId: hostSession.streamId,
           courseId: hostSession.courseId,
           type: 'host-announce',
-          payload: { liveStatus: hostSession.liveStatus }
+          payload: { liveStatus: hostSession.liveStatus },
         }).catch(() => {});
       }
       // If viewer is currently watching, re-join on reconnect
@@ -276,7 +338,9 @@ function connectSse() {
     });
 
     eventSource.onerror = () => {
-      try { eventSource?.close(); } catch {}
+      try {
+        eventSource?.close();
+      } catch {}
       eventSource = null;
       if (!sseReconnectTimer) {
         sseReconnectTimer = setTimeout(() => {
@@ -297,27 +361,24 @@ async function initOptionalSupabaseRealtime() {
     const cfg = await res.json();
     if (!cfg.supabaseConfigured || !cfg.supabaseUrl || !cfg.supabasePublishableKey) return;
 
-    const url='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'
-const {createClient}:{createClient:(url:string,publicKey:string)=>RealtimeClient}=await import(/* @vite-ignore */url);
+    const url = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+    const { createClient }: { createClient: (url: string, publicKey: string) => RealtimeClient } =
+      await import(/* @vite-ignore */ url);
     supabaseRealtimeClient = createClient(cfg.supabaseUrl, cfg.supabasePublishableKey);
     supabaseRealtimeChannel = supabaseRealtimeClient
       .channel('crditeach-live-courses')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'courses' },
-        (payload) => {
-          const row = payload.new;
-          if (!row) return;
-          handleIncomingLiveUpdate({
-            type: row.live_status === 'ENDED' ? 'live-ended' : 'live-status',
-            courseId: row.id,
-            streamId: row.stream_id || row.id,
-            liveStatus: row.live_status || (row.is_live ? 'LIVE' : 'ENDED'),
-            isLive: Boolean(row.is_live),
-            videoUrl: row.video_url || ''
-          });
-        }
-      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'courses' }, (payload) => {
+        const row = payload.new;
+        if (!row) return;
+        handleIncomingLiveUpdate({
+          type: row.live_status === 'ENDED' ? 'live-ended' : 'live-status',
+          courseId: row.id,
+          streamId: row.stream_id || row.id,
+          liveStatus: row.live_status || (row.is_live ? 'LIVE' : 'ENDED'),
+          isLive: Boolean(row.is_live),
+          videoUrl: row.video_url || '',
+        });
+      })
       .subscribe();
   } catch {
     // Offline or Supabase keys not configured; Express SSE handles all real-time sync cleanly
@@ -328,14 +389,16 @@ const {createClient}:{createClient:(url:string,publicKey:string)=>RealtimeClient
 // HOST WEBRTC BROADCASTING & PAUSE/RESUME CONTROLLER
 // =====================================================================
 
-export async function startHostBroadcast({ courseId, streamId, stream }:HostOptions) {
+export async function startHostBroadcast({ courseId, streamId, stream }: HostOptions) {
   hostSession.courseId = courseId;
   hostSession.streamId = streamId || courseId;
   hostSession.liveStatus = 'LIVE';
 
   if (stream) {
     window.activeLocalLiveStream = stream;
-    stream.getTracks().forEach(t => { t.enabled = true; });
+    stream.getTracks().forEach((t) => {
+      t.enabled = true;
+    });
   }
 
   connectSse();
@@ -345,7 +408,7 @@ export async function startHostBroadcast({ courseId, streamId, stream }:HostOpti
       streamId: hostSession.streamId,
       courseId: hostSession.courseId,
       type: 'host-announce',
-      payload: { liveStatus: 'LIVE' }
+      payload: { liveStatus: 'LIVE' },
     });
 
     if (Array.isArray(res.viewers) && window.activeLocalLiveStream) {
@@ -358,19 +421,21 @@ export async function startHostBroadcast({ courseId, streamId, stream }:HostOpti
   }
 }
 
-async function createHostOfferForViewer(viewerId:string) {
+async function createHostOfferForViewer(viewerId: string) {
   if (!window.activeLocalLiveStream || !hostSession.streamId) return;
 
   const existingPc = hostSession.peers.get(viewerId);
   if (existingPc) {
-    try { existingPc.close(); } catch {}
+    try {
+      existingPc.close();
+    } catch {}
     hostSession.peers.delete(viewerId);
   }
 
   const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
   hostSession.peers.set(viewerId, pc);
 
-  window.activeLocalLiveStream.getTracks().forEach(track => {
+  window.activeLocalLiveStream.getTracks().forEach((track) => {
     pc.addTrack(track, window.activeLocalLiveStream!);
   });
 
@@ -381,14 +446,16 @@ async function createHostOfferForViewer(viewerId:string) {
         courseId: hostSession.courseId,
         targetClientId: viewerId,
         type: 'ice-candidate',
-        payload: { candidate: event.candidate }
+        payload: { candidate: event.candidate },
       }).catch(() => {});
     }
   };
 
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
-      try { pc.close(); } catch {}
+      try {
+        pc.close();
+      } catch {}
       if (hostSession.peers.get(viewerId) === pc) {
         hostSession.peers.delete(viewerId);
       }
@@ -403,14 +470,14 @@ async function createHostOfferForViewer(viewerId:string) {
       courseId: hostSession.courseId,
       targetClientId: viewerId,
       type: 'offer',
-      payload: { sdp: pc.localDescription }
+      payload: { sdp: pc.localDescription },
     });
   } catch (err) {
     console.warn('createHostOfferForViewer error:', err);
   }
 }
 
-export async function replaceHostBroadcastTracks(newStream:MediaStream) {
+export async function replaceHostBroadcastTracks(newStream: MediaStream) {
   if (!newStream) return;
   window.activeLocalLiveStream = newStream;
 
@@ -420,8 +487,8 @@ export async function replaceHostBroadcastTracks(newStream:MediaStream) {
   for (const [viewerId, pc] of hostSession.peers.entries()) {
     try {
       const senders = pc.getSenders();
-      const vSender = senders.find(s => s.track && s.track.kind === 'video');
-      const aSender = senders.find(s => s.track && s.track.kind === 'audio');
+      const vSender = senders.find((s) => s.track && s.track.kind === 'video');
+      const aSender = senders.find((s) => s.track && s.track.kind === 'audio');
 
       if (vSender && videoTrack) {
         await vSender.replaceTrack(videoTrack);
@@ -451,15 +518,19 @@ export async function pauseHostBroadcast(reason = 'navigated-away') {
 
   // Pause MediaRecorder so paused downtime isn't recorded
   if (window.activeLiveRecorder && window.activeLiveRecorder.state === 'recording') {
-    try { window.activeLiveRecorder.pause(); } catch {}
+    try {
+      window.activeLiveRecorder.pause();
+    } catch {}
   }
 
   // Disable tracks so viewers stop receiving live camera/mic frames while preserving session
   if (window.activeLocalLiveStream) {
-    window.activeLocalLiveStream.getTracks().forEach(t => { t.enabled = false; });
+    window.activeLocalLiveStream.getTracks().forEach((t) => {
+      t.enabled = false;
+    });
   }
 
-  const course = state.courses.find(c => String(c.id) === String(hostSession.courseId));
+  const course = state.courses.find((c) => String(c.id) === String(hostSession.courseId));
   if (course) {
     course.liveStatus = 'PAUSED';
     course.duration = 'PAUSED';
@@ -472,9 +543,9 @@ export async function pauseHostBroadcast(reason = 'navigated-away') {
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        ...auth.getAuthHeaders()
+        ...auth.getAuthHeaders(),
       },
-      body: JSON.stringify({ status: 'PAUSED' })
+      body: JSON.stringify({ status: 'PAUSED' }),
     });
   } catch (err) {
     console.warn('Pause live status sync warning:', err);
@@ -491,7 +562,7 @@ export async function pauseHostBroadcast(reason = 'navigated-away') {
   return true;
 }
 
-export async function resumeHostBroadcast(courseObj:Course|null = null) {
+export async function resumeHostBroadcast(courseObj: Course | null = null) {
   const targetCourseId = courseObj?.id || hostSession.courseId;
   const targetStreamId = courseObj?.streamId || hostSession.streamId || targetCourseId;
   if (!targetCourseId) return false;
@@ -501,11 +572,14 @@ export async function resumeHostBroadcast(courseObj:Course|null = null) {
   hostSession.liveStatus = 'LIVE';
 
   // Ensure we have a live MediaStream (re-acquire camera if page refreshed)
-  const hasLiveTracks = window.activeLocalLiveStream &&
-    window.activeLocalLiveStream.getTracks().some(t => t.readyState === 'live');
+  const hasLiveTracks =
+    window.activeLocalLiveStream &&
+    window.activeLocalLiveStream.getTracks().some((t) => t.readyState === 'live');
 
   if (hasLiveTracks && window.activeLocalLiveStream) {
-    window.activeLocalLiveStream.getTracks().forEach(t => { t.enabled = true; });
+    window.activeLocalLiveStream.getTracks().forEach((t) => {
+      t.enabled = true;
+    });
   } else {
     try {
       const freshStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
@@ -520,16 +594,22 @@ export async function resumeHostBroadcast(courseObj:Course|null = null) {
         window.activeLiveRecorder = rec;
       } catch {}
     } catch {
-      window.showToast?.('Permission Required', 'Allow camera/mic access to resume your live broadcast.', 'error');
+      window.showToast?.(
+        'Permission Required',
+        'Allow camera/mic access to resume your live broadcast.',
+        'error'
+      );
       return false;
     }
   }
 
   if (window.activeLiveRecorder && window.activeLiveRecorder.state === 'paused') {
-    try { window.activeLiveRecorder.resume(); } catch {}
+    try {
+      window.activeLiveRecorder.resume();
+    } catch {}
   }
 
-  const course = state.courses.find(c => String(c.id) === String(targetCourseId));
+  const course = state.courses.find((c) => String(c.id) === String(targetCourseId));
   if (course) {
     course.liveStatus = 'LIVE';
     course.duration = 'LIVE';
@@ -542,9 +622,9 @@ export async function resumeHostBroadcast(courseObj:Course|null = null) {
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        ...auth.getAuthHeaders()
+        ...auth.getAuthHeaders(),
       },
-      body: JSON.stringify({ status: 'LIVE' })
+      body: JSON.stringify({ status: 'LIVE' }),
     });
   } catch (err) {
     console.warn('Resume live status sync warning:', err);
@@ -553,16 +633,22 @@ export async function resumeHostBroadcast(courseObj:Course|null = null) {
   await startHostBroadcast({
     courseId: targetCourseId,
     streamId: targetStreamId!,
-    stream: window.activeLocalLiveStream!
+    stream: window.activeLocalLiveStream!,
   });
 
-  window.showToast?.('🔴 Live Stream Resumed', 'You are back live! Viewers can watch your stream now.', 'success');
+  window.showToast?.(
+    '🔴 Live Stream Resumed',
+    'You are back live! Viewers can watch your stream now.',
+    'success'
+  );
   return true;
 }
 
 export function stopHostBroadcast() {
   for (const [, pc] of hostSession.peers.entries()) {
-    try { pc.close(); } catch {}
+    try {
+      pc.close();
+    } catch {}
   }
   hostSession.peers.clear();
   hostSession.pendingCandidates.clear();
@@ -581,7 +667,7 @@ export async function connectViewerToStream({
   liveStatus,
   onStatusChange,
   onStreamReady,
-  onError
+  onError,
 }: ViewerOptions) {
   disconnectViewerFromStream();
 
@@ -602,7 +688,7 @@ export async function connectViewerToStream({
     postSignal({
       streamId: viewerSession.streamId,
       courseId: viewerSession.courseId,
-      type: 'viewer-join'
+      type: 'viewer-join',
     }).catch(() => {});
     return;
   }
@@ -623,11 +709,14 @@ async function requestViewerOffer() {
     const res = await postSignal({
       streamId: viewerSession.streamId,
       courseId: viewerSession.courseId,
-      type: 'viewer-join'
+      type: 'viewer-join',
     });
 
     if (res.liveStatus === 'PAUSED') {
-      viewerSession.callbacks?.onStatusChange?.('paused', 'Host paused the live stream. Waiting for host to resume...');
+      viewerSession.callbacks?.onStatusChange?.(
+        'paused',
+        'Host paused the live stream. Waiting for host to resume...'
+      );
       return;
     }
 
@@ -645,7 +734,9 @@ async function requestViewerOffer() {
     // Timeout notice if host connection hasn't delivered frames after 12s
     viewerSession.connectTimeout = setTimeout(() => {
       if (viewerSession.streamId && !viewerSession.remoteStream) {
-        viewerSession.callbacks?.onError?.('Live broadcast signal is taking longer than usual. Host may be reconnecting.');
+        viewerSession.callbacks?.onError?.(
+          'Live broadcast signal is taking longer than usual. Host may be reconnecting.'
+        );
       }
     }, 12000);
   } catch (err) {
@@ -653,11 +744,13 @@ async function requestViewerOffer() {
   }
 }
 
-async function handleViewerReceiveOffer(hostClientId:string, sdp?:RTCSessionDescriptionInit) {
+async function handleViewerReceiveOffer(hostClientId: string, sdp?: RTCSessionDescriptionInit) {
   if (!sdp || !viewerSession.streamId) return;
 
   if (viewerSession.pc) {
-    try { viewerSession.pc.close(); } catch {}
+    try {
+      viewerSession.pc.close();
+    } catch {}
     viewerSession.pc = null;
   }
   viewerSession.hostClientId = hostClientId;
@@ -690,7 +783,7 @@ async function handleViewerReceiveOffer(hostClientId:string, sdp?:RTCSessionDesc
         courseId: viewerSession.courseId,
         targetClientId: hostClientId,
         type: 'ice-candidate',
-        payload: { candidate: event.candidate }
+        payload: { candidate: event.candidate },
       }).catch(() => {});
     }
   };
@@ -718,7 +811,7 @@ async function handleViewerReceiveOffer(hostClientId:string, sdp?:RTCSessionDesc
       courseId: viewerSession.courseId,
       targetClientId: hostClientId,
       type: 'answer',
-      payload: { sdp: pc.localDescription }
+      payload: { sdp: pc.localDescription },
     });
   } catch (err) {
     console.error('Viewer handleOffer error:', err);
@@ -736,12 +829,14 @@ export function disconnectViewerFromStream() {
     postSignal({
       streamId: viewerSession.streamId,
       courseId: viewerSession.courseId,
-      type: 'viewer-leave'
+      type: 'viewer-leave',
     }).catch(() => {});
   }
 
   if (viewerSession.pc) {
-    try { viewerSession.pc.close(); } catch {}
+    try {
+      viewerSession.pc.close();
+    } catch {}
     viewerSession.pc = null;
   }
 
@@ -753,12 +848,12 @@ export function disconnectViewerFromStream() {
   viewerSession.callbacks = null;
 }
 
-export function disconnectRealtime(){
- if(sseReconnectTimer)clearTimeout(sseReconnectTimer)
- disconnectViewerFromStream()
- eventSource?.close()
- eventSource=null
- supabaseRealtimeChannel?.unsubscribe()
- supabaseRealtimeChannel=null
- supabaseRealtimeClient=null
+export function disconnectRealtime() {
+  if (sseReconnectTimer) clearTimeout(sseReconnectTimer);
+  disconnectViewerFromStream();
+  eventSource?.close();
+  eventSource = null;
+  supabaseRealtimeChannel?.unsubscribe();
+  supabaseRealtimeChannel = null;
+  supabaseRealtimeClient = null;
 }

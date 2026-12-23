@@ -1,37 +1,30 @@
-import {api} from '../services/api'
-import type {Account,Course,CourseDraft,Entry,Sponsor} from '../types/domain'
+import { api } from '../services/api';
+import type { Account, Course, CourseDraft, Entry, Sponsor } from '../types/domain';
 /**
  * CRDITEACH - REACTIVE CENTRAL STATE ENGINE
  * Clean production state (Zero dummy videos — loads strictly real DB courses & live streams)
  */
 
-import {
-  auth,
-  fetchAllCoursesFromServer,
-
-  engageCourseOnServer
-} from '../services/auth';
+import { auth, fetchAllCoursesFromServer, engageCourseOnServer } from '../services/auth';
 
 const STORAGE_KEY = 'crditeach_app_state_v4';
 
-
-
-const INITIAL_SPONSORS:Sponsor[] = [];
+const INITIAL_SPONSORS: Sponsor[] = [];
 
 // Helper: Clean currency formatting in Indian Rupees (INR)
-export function formatINR(amount:number) {
+export function formatINR(amount: number) {
   const num = Math.round(Number(amount) || 0);
   return '₹' + num.toLocaleString('en-IN');
 }
 
 export class AppState {
- user!:Account
- courses!:Course[]
- sponsors!:Sponsor[]
- activeCourseId!:string|null
- enrolledCourseIds!:string[]
- ledger!:Entry[]
- listeners:((state:AppState)=>void)[]
+  user!: Account;
+  courses!: Course[];
+  sponsors!: Sponsor[];
+  activeCourseId!: string | null;
+  enrolledCourseIds!: string[];
+  ledger!: Entry[];
+  listeners: ((state: AppState) => void)[];
   constructor() {
     this.listeners = [];
     this.loadState();
@@ -76,13 +69,13 @@ export class AppState {
       name: 'Guest Learner',
       role: 'teacher',
       credits: 0,
-      cash: 0.00,
+      cash: 0.0,
       tier: 'Apprentice Teacher',
       tierProgress: 0,
       studentsTaught: 0,
       totalCreditsEarned: 0,
-      totalCashEarned: 0.00,
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80'
+      totalCashEarned: 0.0,
+      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80',
     };
   }
 
@@ -103,15 +96,15 @@ export class AppState {
           studentsTaught: userData.studentsTaught ?? 0,
           totalCreditsEarned: userData.totalCreditsEarned ?? 0,
           totalCashEarned: userData.totalCashEarned ?? 0.0,
-          avatar: userData.avatar || this.getDefaultUser().avatar
+          avatar: userData.avatar || this.getDefaultUser().avatar,
         };
         this.enrolledCourseIds = Array.isArray(userData.enrolledCourseIds) ? userData.enrolledCourseIds : [];
         if (!this.activeCourseId) {
-          this.activeCourseId = userData.activeCourseId || (this.courses[0]?.id || null);
+          this.activeCourseId = userData.activeCourseId || this.courses[0]?.id || null;
         }
         this.ledger = Array.isArray(userData.ledger) ? userData.ledger : [];
         if (Array.isArray(userData.claimedSponsorIds)) {
-          this.sponsors.forEach(s => {
+          this.sponsors.forEach((s) => {
             s.claimed = userData.claimedSponsorIds.includes(s.id);
           });
         }
@@ -133,7 +126,7 @@ export class AppState {
     this.courses = [];
     this.enrolledCourseIds = [];
     this.activeCourseId = null;
-    this.sponsors = INITIAL_SPONSORS.map(s => ({ ...s, claimed: false }));
+    this.sponsors = INITIAL_SPONSORS.map((s) => ({ ...s, claimed: false }));
     this.ledger = [];
     this.saveState();
     if (shouldNotify) {
@@ -144,13 +137,13 @@ export class AppState {
   getPlatformStats() {
     const totalCourses = this.courses.length;
     let totalStudents = this.user.studentsTaught;
-    this.courses.forEach(c => {
+    this.courses.forEach((c) => {
       if (c.instructor && typeof c.instructor.studentsTaught === 'number') {
         totalStudents += c.instructor.studentsTaught;
       }
     });
     let totalCreditsCirculated = this.user.totalCreditsEarned;
-    this.courses.forEach(c => {
+    this.courses.forEach((c) => {
       if (typeof c.creditPrice === 'number') {
         totalCreditsCirculated += c.creditPrice;
       }
@@ -160,26 +153,29 @@ export class AppState {
       totalCourses,
       totalStudents,
       totalCreditsCirculated,
-      adInterruptions: 0
+      adInterruptions: 0,
     };
   }
 
   saveState(syncRemote = true) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        user: this.user,
-        courses: this.courses,
-        enrolledCourseIds: this.enrolledCourseIds,
-        activeCourseId: this.activeCourseId,
-        sponsors: this.sponsors,
-        ledger: this.ledger
-      }));
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          user: this.user,
+          courses: this.courses,
+          enrolledCourseIds: this.enrolledCourseIds,
+          activeCourseId: this.activeCourseId,
+          sponsors: this.sponsors,
+          ledger: this.ledger,
+        })
+      );
     } catch (e) {
       console.error('Failed to persist state:', e);
     }
 
     if (syncRemote && auth.isAuthenticated()) {
-      const claimedSponsorIds = this.sponsors.filter(s => s.claimed).map(s => s.id);
+      const claimedSponsorIds = this.sponsors.filter((s) => s.claimed).map((s) => s.id);
       auth.persistUserData({
         role: this.user.role,
         credits: this.user.credits,
@@ -193,22 +189,22 @@ export class AppState {
         enrolledCourseIds: this.enrolledCourseIds,
         activeCourseId: this.activeCourseId,
         claimedSponsorIds,
-        ledger: this.ledger
+        ledger: this.ledger,
       });
     }
 
     this.notify();
   }
 
-  subscribe(listener:(state:AppState)=>void) {
+  subscribe(listener: (state: AppState) => void) {
     this.listeners.push(listener);
     return () => {
-      this.listeners = this.listeners.filter(l => l !== listener);
+      this.listeners = this.listeners.filter((l) => l !== listener);
     };
   }
 
   notify() {
-    this.listeners.forEach(fn => fn(this));
+    this.listeners.forEach((fn) => fn(this));
   }
 
   toggleRole() {
@@ -217,13 +213,13 @@ export class AppState {
     return this.user.role;
   }
 
-  setActiveCourse(courseId:string) {
+  setActiveCourse(courseId: string) {
     this.activeCourseId = courseId;
     this.saveState();
   }
 
-  enrollWithCredits(courseId:string) {
-    const course = this.courses.find(c => c.id === courseId);
+  enrollWithCredits(courseId: string) {
+    const course = this.courses.find((c) => c.id === courseId);
     if (!course) return { success: false, message: 'Course not found' };
 
     if (this.enrolledCourseIds.includes(courseId)) {
@@ -233,7 +229,7 @@ export class AppState {
     if (this.user.credits < course.creditPrice) {
       return {
         success: false,
-        message: `Insufficient Credits! You need ${course.creditPrice} ₢ (You have ${this.user.credits} ₢).`
+        message: `Insufficient Credits! You need ${course.creditPrice} ₢ (You have ${this.user.credits} ₢).`,
       };
     }
 
@@ -246,25 +242,32 @@ export class AppState {
       type: 'spend',
       title: `Enrolled in "${course.title}"`,
       amount: `-${course.creditPrice} ₢`,
-      date: 'Just now'
+      date: 'Just now',
     });
 
     this.saveState();
 
     if (auth.isAuthenticated()) {
-      api.enroll(courseId,'credits').then(r => r.json()).then(data => {
-        if (data.success && typeof data.credits === 'number') {
-          this.user.credits = data.credits;
-          this.saveState(false);
-        }
-      }).catch(() => {});
+      api
+        .enroll(courseId, 'credits')
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.success && typeof data.credits === 'number') {
+            this.user.credits = data.credits;
+            this.saveState(false);
+          }
+        })
+        .catch(() => {});
     }
 
-    return { success: true, message: `Successfully enrolled in "${course.title}" using ${course.creditPrice} Credits!` };
+    return {
+      success: true,
+      message: `Successfully enrolled in "${course.title}" using ${course.creditPrice} Credits!`,
+    };
   }
 
-  enrollWithCash(courseId:string) {
-    const course = this.courses.find(c => c.id === courseId);
+  enrollWithCash(courseId: string) {
+    const course = this.courses.find((c) => c.id === courseId);
     if (!course) return { success: false, message: 'Course not found' };
 
     if (this.enrolledCourseIds.includes(courseId)) {
@@ -278,7 +281,7 @@ export class AppState {
     if (this.user.cash < course.cashFee) {
       return {
         success: false,
-        message: `Insufficient INR balance (${formatINR(this.user.cash)} vs ${formatINR(course.cashFee)} required).`
+        message: `Insufficient INR balance (${formatINR(this.user.cash)} vs ${formatINR(course.cashFee)} required).`,
       };
     }
 
@@ -291,21 +294,28 @@ export class AppState {
       type: 'spend',
       title: `Paid Learner Fee for "${course.title}"`,
       amount: `-${formatINR(course.cashFee)}`,
-      date: 'Just now'
+      date: 'Just now',
     });
 
     this.saveState();
 
     if (auth.isAuthenticated()) {
-      api.enroll(courseId,'cash').then(r => r.json()).then(data => {
-        if (data.success && typeof data.cash === 'number') {
-          this.user.cash = data.cash;
-          this.saveState(false);
-        }
-      }).catch(() => {});
+      api
+        .enroll(courseId, 'cash')
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.success && typeof data.cash === 'number') {
+            this.user.cash = data.cash;
+            this.saveState(false);
+          }
+        })
+        .catch(() => {});
     }
 
-    return { success: true, message: `Payment of ${formatINR(course.cashFee)} processed! Course unlocked in Ad-Free Classroom.` };
+    return {
+      success: true,
+      message: `Payment of ${formatINR(course.cashFee)} processed! Course unlocked in Ad-Free Classroom.`,
+    };
   }
 
   teachStudentSimulation(studentName = 'Alex Rivera', skillSubject = 'Fullstack Microservices') {
@@ -338,13 +348,13 @@ export class AppState {
       type: 'gain',
       title: `Taught student ${studentName}: "${skillSubject}"`,
       amount: `+${earnedCredits} ₢ (+${formatINR(earnedCash)})`,
-      date: 'Just now'
+      date: 'Just now',
     });
 
     this.saveState();
 
     if (auth.isAuthenticated()) {
-      api.teach(studentName,skillSubject).catch(() => {});
+      api.teach(studentName, skillSubject).catch(() => {});
     }
 
     return {
@@ -353,11 +363,11 @@ export class AppState {
       earnedCash,
       newTotalCredits: this.user.credits,
       studentsTaught: this.user.studentsTaught,
-      tier: this.user.tier
+      tier: this.user.tier,
     };
   }
 
-  publishCourse(newCourse:CourseDraft) {
+  publishCourse(newCourse: CourseDraft) {
     const course = {
       id: 'course-' + Date.now(),
       title: newCourse.title,
@@ -368,11 +378,11 @@ export class AppState {
       duration: newCourse.duration || '',
       instructor: {
         name: this.user.name,
-        avatar: this.user.avatar
+        avatar: this.user.avatar,
       },
       pricingModel: newCourse.pricingModel,
       creditPrice: Number(newCourse.creditPrice) || 0,
-      cashFee: newCourse.pricingModel === 'credit-only' ? null : (Number(newCourse.cashFee) || 0),
+      cashFee: newCourse.pricingModel === 'credit-only' ? null : Number(newCourse.cashFee) || 0,
       rating: 0,
       reviewsCount: 0,
       videoUrl: newCourse.videoUrl || '',
@@ -380,7 +390,7 @@ export class AppState {
       // Only include syllabus modules if user explicitly provided them; otherwise keep empty []
       syllabus: Array.isArray(newCourse.syllabus) && newCourse.syllabus.length > 0 ? newCourse.syllabus : [],
       // Only include notes if user explicitly provided them; otherwise keep empty ''
-      notes: (newCourse.notes || '').trim()
+      notes: (newCourse.notes || '').trim(),
     };
 
     this.courses.unshift(course);
@@ -396,11 +406,11 @@ export class AppState {
 
   // Load ONLY real courses & live streams from SQLite DB (No dummy videos)
   async loadCoursesFromDB(searchQuery = '') {
-    const dbCourses:Course[] = await fetchAllCoursesFromServer(searchQuery);
+    const dbCourses: Course[] = await fetchAllCoursesFromServer(searchQuery);
 
     dbCourses.sort((a, b) => {
-      const scoreA = ((a.views || 0) * 1) + ((a.supportCount || 0) * 5) + ((a.rating || 5) * 10);
-      const scoreB = ((b.views || 0) * 1) + ((b.supportCount || 0) * 5) + ((b.rating || 5) * 10);
+      const scoreA = (a.views || 0) * 1 + (a.supportCount || 0) * 5 + (a.rating || 5) * 10;
+      const scoreB = (b.views || 0) * 1 + (b.supportCount || 0) * 5 + (b.rating || 5) * 10;
       return scoreB - scoreA;
     });
 
@@ -409,8 +419,8 @@ export class AppState {
     this.notify();
   }
 
-  async supportCourse(courseId:string) {
-    const course = this.courses.find(c => c.id === courseId);
+  async supportCourse(courseId: string) {
+    const course = this.courses.find((c) => c.id === courseId);
     if (!course) return;
 
     course.supportCount = (course.supportCount || 0) + 1;
@@ -418,16 +428,16 @@ export class AppState {
     await engageCourseOnServer(courseId, 'support');
   }
 
-  async recordCourseView(courseId:string) {
-    const course = this.courses.find(c => String(c.id) === String(courseId));
+  async recordCourseView(courseId: string) {
+    const course = this.courses.find((c) => String(c.id) === String(courseId));
     if (course) {
       course.views = (course.views || 0) + 1;
     }
     await engageCourseOnServer(courseId, 'view');
   }
 
-  claimSponsorReward(sponsorId:string) {
-    const sponsor = this.sponsors.find(s => s.id === sponsorId);
+  claimSponsorReward(sponsorId: string) {
+    const sponsor = this.sponsors.find((s) => s.id === sponsorId);
     if (!sponsor) return { success: false, message: 'Sponsor not found' };
     if (sponsor.claimed) return { success: false, message: 'Perk already claimed!' };
 
@@ -439,29 +449,29 @@ export class AppState {
       type: 'gain',
       title: `Partner Quest: ${sponsor.brand} Showcase`,
       amount: `+${sponsor.bonusCredits} ₢`,
-      date: 'Just now'
+      date: 'Just now',
     });
 
     this.saveState();
 
     if (auth.isAuthenticated()) {
-      api.claim(sponsor.id,sponsor.bonusCredits,sponsor.brand).catch(() => {});
+      api.claim(sponsor.id, sponsor.bonusCredits, sponsor.brand).catch(() => {});
     }
 
     return {
       success: true,
-      message: `🎉 Claimed ${sponsor.bonusCredits} bonus Credits from ${sponsor.brand}! Your balance is now ${this.user.credits} ₢.`
+      message: `🎉 Claimed ${sponsor.bonusCredits} bonus Credits from ${sponsor.brand}! Your balance is now ${this.user.credits} ₢.`,
     };
   }
 
-  getCategoryName(cat:string) {
-    const map:Record<string,string> = {
+  getCategoryName(cat: string) {
+    const map: Record<string, string> = {
       'web-dev': 'Web & Frontend',
       'backend-system': 'Backend & System',
       'ai-ml': 'AI & Machine Learning',
       'devops-cloud': 'DevOps & Cloud',
-      'mobile': 'Mobile Dev',
-      'design': 'UI/UX & Product'
+      mobile: 'Mobile Dev',
+      design: 'UI/UX & Product',
     };
     return map[cat] || 'Technology';
   }
